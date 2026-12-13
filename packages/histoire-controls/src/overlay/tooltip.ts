@@ -108,12 +108,20 @@ function createTooltipSession(element: HTMLElement, binding: DirectiveBinding): 
   }
 }
 
+/**
+ * Floating Vue renders every directive tooltip from one shared app. Adding or removing a
+ * tooltip during patch re-renders that app after each component update, so more than 100
+ * controls updating in one flush (lazily loaded JSON editors) exceed Vue's recursive update
+ * limit. Post-patch hooks batch those changes into one re-render per flush.
+ */
+const floatingHooks: Record<string, string> = { mounted: 'beforeMount', updated: 'updated', unmounted: 'beforeUnmount' }
+
 /** Delegates ordinary previews to Floating Vue and sandbox controls to the host. */
 export const VTooltip: ObjectDirective<HTMLElement> = Object.fromEntries(
-  ['beforeMount', 'mounted', 'updated', 'beforeUnmount'].map(hook => [hook, (...args: any[]) => {
+  ['mounted', 'updated', 'beforeUnmount', 'unmounted'].map(hook => [hook, (...args: any[]) => {
     const [element, binding] = args as [HTMLElement, DirectiveBinding]
     if (!getControlsHost() && !sessions.has(element)) {
-      const original = (FloatingTooltip as ObjectDirective)[hook]
+      const original = (FloatingTooltip as ObjectDirective)[floatingHooks[hook]]
       if (typeof original === 'function') {
         const container = getHistoireControlsOverlay(element)
         const options = typeof binding.value === 'object' && binding.value !== null ? binding.value : { content: binding.value }
