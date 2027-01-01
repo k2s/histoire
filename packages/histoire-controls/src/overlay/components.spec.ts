@@ -102,3 +102,35 @@ describe('host control overlays', () => {
     }
   })
 })
+
+describe('floating tooltips', () => {
+  it('registers Floating Vue tooltips replaced by many separate updates in one flush', async () => {
+    // Floating Vue renders every directive tooltip from one app, created by the first tooltip.
+    const first = mount(defineComponent({ setup: () => () => withDirectives(h('span'), [[VTooltip, 'First']]) }))
+    await nextTick()
+    // Like lazily loaded JSON editors, each control replaces its tooltip element in its own update.
+    const loaders: Array<() => void> = []
+    const Control = defineComponent({
+      setup() {
+        const loaded = ref(false)
+        loaders.push(() => loaded.value = true)
+        return () => withDirectives(h('span', { key: String(loaded.value), class: 'control' }), [[VTooltip, loaded.value ? 'Editor' : 'Loading']])
+      },
+    })
+    const wrapper = mount(defineComponent({ setup: () => () => Array.from({ length: 120 }, (_, index) => h(Control, { key: index })) }))
+    try {
+      await nextTick()
+      for (const load of loaders) load()
+      await nextTick()
+      const controls = wrapper.findAll('.control')
+      expect(controls).toHaveLength(120)
+      expect(controls.every(control => control.classes('v-popper--has-tooltip'))).toBe(true)
+      wrapper.unmount()
+      await nextTick()
+      expect(controls.some(control => control.classes('v-popper--has-tooltip'))).toBe(false)
+    }
+    finally {
+      first.unmount()
+    }
+  })
+})
